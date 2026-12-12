@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: the two bubbles of docs/images/logo.svg (512 units),
+     centred in the 66 dp safe zone of the 108 dp icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="700"
+    android:viewportHeight="700">
+    <group android:translateX="94" android:translateY="86">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M140,104h176a44,44 0,0 1,44 44v100a44,44 0,0 1,-44 44H196l-56,48v-48a44,44 0,0 1,-44 -44V148a44,44 0,0 1,44 -44z" />
+        <path
+            android:fillColor="#FF0F766E"
+            android:pathData="M148,158h126a12,12 0,0 1,0 24h-126a12,12 0,0 1,0 -24z" />
+        <path
+            android:fillColor="#FF0F766E"
+            android:pathData="M148,206h72a12,12 0,0 1,0 24h-72a12,12 0,0 1,0 -24z" />
+        <!-- The gap around the file bubble, in the background colour behind it. -->
+        <path
+            android:strokeColor="#FF12978A"
+            android:strokeWidth="20"
+            android:strokeLineJoin="round"
+            android:pathData="M228,236h148a40,40 0,0 1,40 40v68a40,40 0,0 1,-40 40h-6v40l-48,-40h-94a40,40 0,0 1,-40 -40v-68a40,40 0,0 1,40 -40z" />
+        <path
+            android:fillColor="#FFFFB300"
+            android:pathData="M228,236h148a40,40 0,0 1,40 40v68a40,40 0,0 1,-40 40h-6v40l-48,-40h-94a40,40 0,0 1,-40 -40v-68a40,40 0,0 1,40 -40z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M273,264h36l30,30v54a8,8 0,0 1,-8 8h-58a8,8 0,0 1,-8 -8v-76a8,8 0,0 1,8 -8z" />
+        <path
+            android:fillColor="#FFE09A00"
+            android:pathData="M309,264v22a8,8 0,0 0,8 8h22z" />
+    </group>
+</vector>

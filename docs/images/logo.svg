@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Duo</title>
+  <defs>
+    <linearGradient id="duo-bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#0F766E"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#duo-bg)"/>
+  <!-- Message bubble with two lines of text -->
+  <path d="M140 104h176a44 44 0 0 1 44 44v100a44 44 0 0 1-44 44H196l-56 48v-48a44 44 0 0 1-44-44V148a44 44 0 0 1 44-44z" fill="#FFFFFF"/>
+  <rect x="136" y="158" width="150" height="24" rx="12" fill="#0F766E"/>
+  <rect x="136" y="206" width="96" height="24" rx="12" fill="#0F766E"/>
+  <!-- File bubble, separated from the message bubble by a gap -->
+  <path d="M228 236h148a40 40 0 0 1 40 40v68a40 40 0 0 1-40 40h-6v40l-48-40h-94a40 40 0 0 1-40-40v-68a40 40 0 0 1 40-40z" fill="#FFB300" stroke="url(#duo-bg)" stroke-width="20" stroke-linejoin="round" paint-order="stroke"/>
+  <path d="M273 264h36l30 30v54a8 8 0 0 1-8 8h-58a8 8 0 0 1-8-8v-76a8 8 0 0 1 8-8z" fill="#FFFFFF"/>
+  <path d="M309 264v22a8 8 0 0 0 8 8h22z" fill="#E09A00"/>
+</svg>

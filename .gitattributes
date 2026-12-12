@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# Windows-only files keep Windows line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.rc text eol=crlf
+
+# Binary files.
+*.png binary
+*.ico binary
+*.jar binary

@@ -1,0 +1,15 @@
+Duo
+Copyright 2026 duka.tr
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components:
+
+- Flutter, material_ui, flutter_localizations, path_provider and file_selector,
+  (c) The Flutter Authors, BSD 3-Clause License.
+- cryptography, (c) Gohilla Ltd and contributors, Apache License 2.0.
+- intl, (c) the Dart project authors, BSD 3-Clause License.
+- AndroidX Core, (c) The Android Open Source Project, Apache License 2.0.
+- The Noise test vector in test/fixtures comes from the cacophony test suite
+  (https://github.com/haskell-cryptography/cacophony), as distributed with the
+  snow project; it is used only by the tests.

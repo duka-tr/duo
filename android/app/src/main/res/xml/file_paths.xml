@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Folders whose files Duo may hand to other apps (opening a received file
+     on Android 9 and older, where files are kept in the app's own Downloads
+     folder). -->
+<paths>
+    <external-files-path name="downloads" path="Download/" />
+</paths>
