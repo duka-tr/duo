@@ -1,6 +1,6 @@
 /// Version shown in the app and sent to other devices. A test keeps it in
 /// step with `pubspec.yaml`.
-const String appVersion = '1.0.0';
+const String appVersion = '1.0.1';
 
 /// Who makes Duo, shown under About.
 const String makerName = 'duka.tr';

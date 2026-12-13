@@ -19,7 +19,7 @@ and text as easily as writing a message. No accounts, no servers, no cloud.
 
 </div>
 
-> **Status:** first release. Windows and Android come first; Linux and macOS build from source, iOS is planned.
+> **Status:** Windows and Android come first; Linux and macOS build from source, iOS is planned.
 > See the [roadmap](#roadmap).
 
 ---

@@ -6,7 +6,7 @@ repository: https://github.com/duka-tr/duo
 
 # Version shown in the app and used by every platform build.
 # Build number (after +) must grow with every release.
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.14.3

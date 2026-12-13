@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-13
+
 ### Added
 
 - The Windows zip is portable: it keeps its data in a `user-data` folder next to `duo.exe` and leaves nothing in
@@ -45,5 +47,6 @@ First release.
 - English and Turkish.
 - Windows and Android apps; Linux and macOS build from source.
 
-[Unreleased]: https://github.com/duka-tr/duo/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/duka-tr/duo/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/duka-tr/duo/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/duka-tr/duo/releases/tag/v1.0.0
