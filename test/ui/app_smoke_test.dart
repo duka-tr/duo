@@ -214,23 +214,6 @@ void main() {
     }
   });
 
-  testWidgets('the clipboard button sends the copied text', (tester) async {
-    node.peerList.add(pairedPeer());
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.getData') {
-        return {'text': 'kopyalanan metin'};
-      }
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await pumpApp(tester);
-    await tester.tap(find.text('Pixel'));
-    await settle(tester);
-    await tester.tap(find.byKey(const Key('send-clipboard')));
-    await settle(tester);
-    expect(node.sentTexts, [('bbbbbbbbbbbbbbbb', 'kopyalanan metin')]);
-  });
-
   testWidgets('text over the limit is not sent and the person is told why', (tester) async {
     node.peerList.add(pairedPeer());
     await pumpApp(tester);

@@ -4,18 +4,18 @@
 
 # Duo
 
-**A private chat between your own devices.**
+**File and message sharing between your devices on the same network.**
 
-Pair your computer and your phone once. From then on, whenever they are on the same network, send each other text,
-files and the clipboard as easily as writing a message. No accounts, no servers, no cloud.
+Pair your computer and your phone once. From then on, whenever they are on the same network, send each other files
+and text as easily as writing a message. No accounts, no servers, no cloud.
 
 [![ci](https://github.com/duka-tr/duo/actions/workflows/ci.yml/badge.svg)](https://github.com/duka-tr/duo/actions/workflows/ci.yml)
 &nbsp;·&nbsp; [Download](https://github.com/duka-tr/duo/releases/latest) &nbsp;·&nbsp; [Website](https://duka.tr/duo/)
 &nbsp;·&nbsp; [Changelog](CHANGELOG.md) &nbsp;·&nbsp; [Privacy](https://duka.tr/duo/privacy/) &nbsp;·&nbsp; [Türkçe](#türkçe)
 
-<img src="docs/images/screenshots/desktop-dark-en.png" width="560" alt="Duo on Windows: the device list and a conversation with a phone, with messages, files and a transfer in progress">
+<img src="docs/images/screenshots/desktop-dark-en.png" width="560" alt="Duo on Windows: the device list and the files and messages shared with a phone, with a transfer in progress">
 &nbsp;
-<img src="docs/images/screenshots/phone-chat-en.png" width="166" alt="Duo on Android: the same conversation on the phone">
+<img src="docs/images/screenshots/phone-chat-en.png" width="166" alt="Duo on Android: the same history on the phone">
 
 </div>
 
@@ -26,11 +26,10 @@ files and the clipboard as easily as writing a message. No accounts, no servers,
 
 ## Features
 
-- **A conversation per device**: messages and files in one timeline, with history kept on both devices.
-- **Text and files**: send a note, a link or any file. Large files stream in chunks with a progress bar, and can
-  be canceled from either side.
-- **Clipboard in one tap**: send what you just copied to the other device. Optionally, received text is copied to the
-  clipboard automatically.
+- **Files of any size**: large files stream in chunks with a progress bar, can be canceled from either side and are
+  checked when they arrive.
+- **Text as easily**: a note, a link or a code snippet, written like a message. Everything you share with a device
+  stays in one timeline, kept on both devices.
 - **Finds your devices by itself**: devices on the same network appear on their own. When the network blocks that,
   connect by address.
 - **Works offline, picks up later**: messages and files written while the other device is away are sent as soon as
@@ -70,7 +69,7 @@ key. The Windows build is not code-signed yet, so Windows SmartScreen may say it
 ## How it works
 
 ```text
-  Find  ──────────▶  Connect  ─────────────▶  Pair (once)  ─────────▶  Chat
+  Find  ──────────▶  Connect  ─────────────▶  Pair (once)  ─────────▶  Share
   UDP beacons        TCP + Noise XX           six-digit code           messages, files,
   on the LAN         (end-to-end encrypted)   on both screens          acknowledgements
 ```
@@ -82,7 +81,7 @@ key. The Windows build is not code-signed yet, so Windows SmartScreen may say it
    it is encrypted and each side proves which device it is.
 3. **Pair**: the first time, both devices derive a six-digit code from the handshake and show it. If the codes match,
    no one is in between; each device stores the other's key.
-4. **Chat**: texts, files and acknowledgements travel over the encrypted connection. A file is checked against its
+4. **Share**: files, texts and acknowledgements travel over the encrypted connection. A file is checked against its
    SHA-256 hash before it is accepted.
 
 See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the protocol, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the code
@@ -193,12 +192,12 @@ Translations are welcome as pull requests.
 ## Roadmap
 
 - [x] Discovery, encrypted connections, pairing with a code
-- [x] Text, files, clipboard; offline queue; cancel and retry
+- [x] Text and files; offline queue; cancel and retry
 - [x] Windows and Android apps; Linux and macOS from source
 - [ ] Release builds for Linux and macOS
 - [ ] Share to Duo from other Android apps (share sheet)
 - [ ] Drag and drop files onto the window on desktop
-- [ ] Notifications for new messages; tray icon and a global shortcut to send the clipboard
+- [ ] Notifications for new messages; tray icon
 - [ ] Receiving in the background on Android
 - [ ] Resuming interrupted transfers
 - [ ] iOS
@@ -253,8 +252,8 @@ components.
 
 ## Türkçe
 
-**Duo, kendi cihazlarınız arasında özel bir sohbettir.** Bilgisayarınızla telefonunuzu bir kez eşleştirin; aynı ağda
-oldukları her an birbirlerine mesaj yazar gibi metin, dosya ve kopyaladığınız metni gönderin. Hesap, sunucu ya da
+**Duo: Aynı ağdaki cihazlarınız arasında dosya ve mesaj paylaşımı.** Bilgisayarınızla telefonunuzu bir kez eşleştirin; aynı ağda
+oldukları her an birbirlerine mesaj yazar gibi kolayca dosya ve metin gönderin. Hesap, sunucu ya da
 bulut yok; her bağlantı uçtan uca şifreli.
 
 - **İndir:** [Sürümler](https://github.com/duka-tr/duo/releases/latest) sayfasından Windows için `.zip`, Android için

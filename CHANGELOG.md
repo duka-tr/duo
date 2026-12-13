@@ -11,10 +11,10 @@ First release.
 
 - Devices on the same network find each other automatically; connecting by address when they cannot.
 - End-to-end encrypted connections (Noise XX) and pairing confirmed with a six-digit code on both screens.
-- A conversation per paired device: text messages, files of any size, sending the clipboard.
+- Sharing files of any size and text messages with each paired device, kept in one timeline per device.
 - Delivery confirmations; messages and files written while the other device is away are sent when it is back.
 - Canceling and retrying file transfers from either side; received files are checked against their SHA-256 hash.
-- Optional automatic copy of received text to the clipboard.
+- A setting that copies received text to the clipboard (off by default).
 - Files from paired devices arrive without asking by default; a setting asks before each file instead.
 - Desktop (side by side) and phone layouts, light and dark theme.
 - Phones, tablets and computers each have their own icon in the device list.

@@ -68,7 +68,7 @@ with more to follow, or a file chunk (16-byte transfer ID, then data). Control m
 reassembly.
 
 **Why.** Files move as raw bytes, without base64 overhead, while control messages stay readable JSON. Splitting long
-messages lets a large clipboard text through; the limit keeps a misbehaving peer from exhausting memory.
+messages lets a long pasted text through; the limit keeps a misbehaving peer from exhausting memory.
 
 **Guarded by.** `test/core/protocol/framing_test.dart`
 

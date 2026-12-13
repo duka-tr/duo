@@ -362,12 +362,12 @@ void main() {
                       ),
                       SizedBox(height: 8),
                       Text(
-                        'A private chat between your own devices.',
+                        'File and message sharing between your devices.',
                         style: TextStyle(fontFamily: 'Roboto', fontSize: 30, height: 1.25, color: Color(0xFFCCFBF1)),
                       ),
                       SizedBox(height: 20),
                       Text(
-                        'Text, files and the clipboard over your local network. '
+                        'Files and text over your local network. '
                         'End-to-end encrypted. No accounts, no cloud.',
                         style: TextStyle(fontFamily: 'Roboto', fontSize: 20, height: 1.4, color: Color(0xFF99C9C2)),
                       ),

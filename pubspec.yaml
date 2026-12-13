@@ -1,5 +1,5 @@
 name: duo
-description: "Chat-style file and text sharing between your own devices on the local network."
+description: "File and message sharing between your devices on the same network."
 publish_to: 'none'
 homepage: https://duka.tr
 repository: https://github.com/duka-tr/duo

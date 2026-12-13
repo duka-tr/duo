@@ -38,14 +38,12 @@
     "pairingStartFailed": "{device} cihazına ulaşılamadı.",
 
     "selectDevice": "Başlamak için bir cihaz seçin.",
-    "emptyConversation": "Henüz bir şey yok. Mesaj, dosya ya da kopyaladığınız metni gönderin.",
+    "emptyConversation": "Henüz bir şey yok. Dosya ya da mesaj gönderin.",
     "offlineNotice": "{device} çevrimdışı. Şimdi gönderdikleriniz, cihaz geri geldiğinde iletilir.",
 
     "composerHint": "Mesaj",
     "send": "Gönder",
     "attachFile": "Dosya gönder",
-    "sendClipboard": "Kopyaladığını gönder",
-    "clipboardEmpty": "Panoda metin yok.",
     "textTooLong": "Bu metin mesaj için çok uzun. Bir dosyaya kaydedip dosyayı gönderin.",
 
     "copy": "Kopyala",
@@ -75,9 +73,9 @@
     "deviceMenu": "Cihaz seçenekleri",
     "unpair": "Eşleşmeyi kaldır",
     "unpairTitle": "{device} ile eşleşme kaldırılsın mı?",
-    "unpairBody": "Cihazların yeniden konuşabilmesi için tekrar eşleşmesi gerekir. Sohbet bu cihazda kalır.",
-    "clearHistory": "Sohbeti sil",
-    "clearHistoryTitle": "{device} ile olan sohbet silinsin mi?",
+    "unpairBody": "Cihazların yeniden konuşabilmesi için tekrar eşleşmesi gerekir. Geçmiş bu cihazda kalır.",
+    "clearHistory": "Geçmişi sil",
+    "clearHistoryTitle": "{device} ile olan geçmiş silinsin mi?",
     "clearHistoryBody": "Mesajlar yalnızca bu cihazdan silinir. Gelen dosyalar kalır.",
     "delete": "Sil",
     "back": "Geri",

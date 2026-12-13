@@ -9,7 +9,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../app/app.dart';
 import '../core/node/duo_node.dart';
 
-/// The message field with buttons for files and the clipboard.
+/// The message field with the button for files.
 ///
 /// On desktop, Enter sends and Shift+Enter starts a new line; on phones the
 /// keyboard's Enter key starts a new line and the send button sends.
@@ -55,8 +55,7 @@ class _ComposerState extends State<Composer> {
 
   Future<void> _sendTyped() async {
     // Blank lines around a typed message are leftovers of the keyboard (an
-    // extra Enter). Indentation of the first line is kept; the clipboard is
-    // sent exactly as copied.
+    // extra Enter). Indentation of the first line is kept.
     final text = _text.text.replaceFirst(RegExp(r'^(?:[ \t]*\n)+'), '').trimRight();
     if (text.isEmpty) {
       return;
@@ -76,20 +75,6 @@ class _ComposerState extends State<Composer> {
     }
     await DuoScope.of(context).node.sendText(widget.peerId, text);
     return true;
-  }
-
-  Future<void> _sendClipboard() async {
-    final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (text == null || text.isEmpty) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.clipboardEmpty)));
-      return;
-    }
-    if (mounted) {
-      await _sendText(text);
-    }
   }
 
   Future<void> _sendFiles() async {
@@ -114,12 +99,6 @@ class _ComposerState extends State<Composer> {
             tooltip: l10n.attachFile,
             icon: const Icon(Icons.attach_file_rounded),
             onPressed: () => unawaited(_sendFiles()),
-          ),
-          IconButton(
-            key: const Key('send-clipboard'),
-            tooltip: l10n.sendClipboard,
-            icon: const Icon(Icons.content_paste_go_rounded),
-            onPressed: () => unawaited(_sendClipboard()),
           ),
           Expanded(
             child: TextField(
