@@ -25,6 +25,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # The Windows runner image lacks unzip, which flutter-action needs to unpack the SDK.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -32,7 +36,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Formatting
-        run: dart format --line-length 120 --output=none --set-exit-if-changed lib test
+        run: dart format --line-length 120 --output=none --set-exit-if-changed lib test tools
       - run: dart analyze --fatal-infos
       - run: flutter test --timeout 60s
 
@@ -41,6 +45,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # The Windows runner image lacks unzip, which flutter-action needs to unpack the SDK.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
