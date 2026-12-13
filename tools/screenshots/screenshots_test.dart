@@ -4,7 +4,9 @@
 //
 //   flutter test --update-goldens tools/screenshots
 //
-// The images are written to docs/images/screenshots/. This is a tool, not a
+// The images are written to docs/images/screenshots/, and the GitHub social
+// preview (uploaded by hand in the repository settings) to
+// docs/images/social-preview.png. This is a tool, not a
 // test: `flutter test` alone only runs test/, and the comparison without
 // --update-goldens differs between systems because of font rendering.
 import 'dart:io';
@@ -14,6 +16,7 @@ import 'package:duo/src/app/duo_controller.dart';
 import 'package:duo/src/app/settings.dart';
 import 'package:duo/src/core/history/chat_entry.dart';
 import 'package:duo/src/core/node/peer.dart';
+import 'package:duo/src/ui/logo.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -316,4 +319,92 @@ void main() {
       await _save(tester, 'phone-pairing-$lang');
     });
   }
+
+  // Runs last: it frames the dark desktop screenshot rendered above.
+  testWidgets('social preview', (tester) async {
+    tester.view.physicalSize = const Size(1280, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final shot = File('docs/images/screenshots/desktop-dark-en.png');
+    final bytes = shot.existsSync() ? shot.readAsBytesSync() : null;
+    final image = bytes == null ? null : MemoryImage(bytes);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF0B1F1D), Color(0xFF0F3D38)],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(72, 0, 0, 0),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 430,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DuoLogo(size: 112),
+                      SizedBox(height: 28),
+                      Text(
+                        'Duo',
+                        style: TextStyle(
+                          fontFamily: 'Roboto',
+                          fontSize: 84,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'A private chat between your own devices.',
+                        style: TextStyle(fontFamily: 'Roboto', fontSize: 30, height: 1.25, color: Color(0xFFCCFBF1)),
+                      ),
+                      SizedBox(height: 20),
+                      Text(
+                        'Text, files and the clipboard over your local network. '
+                        'End-to-end encrypted. No accounts, no cloud.',
+                        style: TextStyle(fontFamily: 'Roboto', fontSize: 20, height: 1.4, color: Color(0xFF99C9C2)),
+                      ),
+                      SizedBox(height: 28),
+                      Text(
+                        'duka.tr',
+                        style: TextStyle(
+                          fontFamily: 'Roboto',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF5EEAD4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 48),
+                if (image != null)
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(18),
+                        bottomLeft: Radius.circular(18),
+                      ),
+                      child: Image(image: image, fit: BoxFit.cover, alignment: Alignment.centerLeft, height: 500),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (image != null) {
+      await tester.runAsync(() => precacheImage(image, tester.element(find.byType(Image))));
+    }
+    await tester.pump();
+    await expectLater(find.byType(Directionality).first, matchesGoldenFile('../../docs/images/social-preview.png'));
+  });
 }
