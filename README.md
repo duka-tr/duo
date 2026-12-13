@@ -41,14 +41,23 @@ files and the clipboard as easily as writing a message. No accounts, no servers,
   you to accept it.
 - **Phones, tablets and computers**: desktop and phone layouts, light and dark theme, English and Turkish.
 
+## Privacy
+
+Duo has no servers and no accounts, and collects nothing: no analytics, no crash reports. Messages and files go
+directly from one of your devices to the other over the local network, encrypted end to end, and are stored only on
+those two devices. Your device's name and a random device ID are visible to other Duo apps on the same network. The
+app never connects to the internet by itself; the only web addresses in it are the links under **Settings → About**
+(this repository, the Duo page on duka.tr, the privacy policy and the support address), opened in your browser or
+mail app only when you tap them. The full policy: [duka.tr/duo/privacy](https://duka.tr/duo/privacy/).
+
 ## Install
 
 Download the latest version from [Releases](https://github.com/duka-tr/duo/releases/latest):
 
 | System | File | How |
 |---|---|---|
-| **Windows** 10/11, 64-bit | `Duo-<version>-windows-x64.zip` | Unzip anywhere and run `duo.exe`. When Windows Firewall asks, allow access on **private networks**. |
-| **Android** 7.0 or newer | `Duo-<version>-android.apk` | Open the APK on your phone and allow installing from your browser or file manager when asked. |
+| **Windows** 10/11, 64-bit | `duo-<version>-windows-x64.zip` | Unzip anywhere and run `duo.exe`. When Windows Firewall asks, allow access on **private networks**. |
+| **Android** 7.0 or newer | `duo-<version>-android.apk` | Open the APK on your phone and allow installing from your browser or file manager when asked. |
 
 Then open Duo on both devices, tap the other device under **Nearby**, check that both screens show the same code and
 confirm. That's all: from now on the two devices connect by themselves.
@@ -194,15 +203,6 @@ Translations are welcome as pull requests.
 - [ ] Resuming interrupted transfers
 - [ ] iOS
 
-## Privacy
-
-Duo has no servers and no accounts, and collects nothing: no analytics, no crash reports. Messages and files go
-directly from one of your devices to the other over the local network, encrypted end to end, and are stored only on
-those two devices. Your device's name and a random device ID are visible to other Duo apps on the same network. The
-app never connects to the internet by itself; the only web addresses in it are the links under **Settings → About**
-(this repository, the Duo page on duka.tr, the privacy policy and the support address), opened in your browser or
-mail app only when you tap them. The full policy: [duka.tr/duo/privacy](https://duka.tr/duo/privacy/).
-
 ## Security
 
 The protocol and its threat model are described in [docs/PROTOCOL.md](docs/PROTOCOL.md). Please report
@@ -234,7 +234,7 @@ Specific to this project:
 
 ## License
 
-Duo is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 duka.tr. See [NOTICE](NOTICE) for third-party
+Duo is made by [duka.tr](https://duka.tr) and licensed under the [Apache License 2.0](LICENSE). Copyright 2026 duka.tr. See [NOTICE](NOTICE) for third-party
 components.
 
 ### Third-party components
