@@ -68,7 +68,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          # The same JDK as Android Studio's; with 17, Android lint crashes on a plugin's Javadoc.
+          java-version: 25
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
