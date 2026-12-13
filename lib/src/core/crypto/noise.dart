@@ -288,6 +288,10 @@ class NoiseXXHandshake {
   /// This side's long-term public key.
   Uint8List get staticPublicKey => _s.publicKey;
 
+  /// The peer's long-term public key, once a message carried it: for the
+  /// initiator after the second message, before it reveals its own.
+  Uint8List? get remoteStaticKey => _rs;
+
   /// Whether all three handshake messages have been processed.
   bool get isComplete => _step == 3;
 

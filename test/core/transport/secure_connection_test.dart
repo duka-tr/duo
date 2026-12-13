@@ -35,6 +35,55 @@ Future<(SecureConnection, SecureConnection, DeviceIdentity, DeviceIdentity)> _co
 }
 
 void main() {
+  test(
+    'D-24: a connection to an address the expected device no longer has stops before the other side completes it',
+    () async {
+      final serverIdentity = await DeviceIdentity.generate();
+      final clientIdentity = await DeviceIdentity.generate();
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      final accepted = Completer<Object>();
+      server.listen((socket) async {
+        try {
+          accepted.complete(await SecureConnection.accept(socket, identity: serverIdentity, hello: _hello));
+        } catch (error) {
+          accepted.complete(error);
+        }
+      });
+
+      await expectLater(
+        SecureConnection.connect(
+          address: InternetAddress.loopbackIPv4,
+          port: server.port,
+          identity: clientIdentity,
+          hello: const Hello(name: 'Client', platform: 'android', appVersion: '0.0.0'),
+          expectedId: 'someone-else',
+        ),
+        throwsA(isA<UnexpectedPeerException>()),
+      );
+      expect(await accepted.future, isNot(isA<SecureConnection>()), reason: 'the other device never gets a connection');
+    },
+  );
+
+  test('D-24: the expected device connects as before', () async {
+    final serverIdentity = await DeviceIdentity.generate();
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen(
+      (socket) =>
+          SecureConnection.accept(socket, identity: serverIdentity, hello: _hello).then((c) => addTearDown(c.close)),
+    );
+    final client = await SecureConnection.connect(
+      address: InternetAddress.loopbackIPv4,
+      port: server.port,
+      identity: await DeviceIdentity.generate(),
+      hello: const Hello(name: 'Client', platform: 'android', appVersion: '0.0.0'),
+      expectedId: serverIdentity.id,
+    );
+    addTearDown(client.close);
+    expect(client.remoteId, serverIdentity.id);
+  });
+
   test('both sides learn the authenticated ID and hello of the other', () async {
     final (client, server, clientIdentity, serverIdentity) = await _connectPair();
     expect(client.remoteId, serverIdentity.id);
@@ -100,6 +149,17 @@ void main() {
     }
     await done.future.timeout(const Duration(seconds: 60));
     expect(total, count * maxChunkDataLength);
+  });
+
+  test('D-22: silence counts from when data arrived, not from when it was handled', () async {
+    final (client, server, _, _) = await _connectPair();
+    // Nobody reads the server's records, as when its node is busy hashing a
+    // file it continues. The bytes still prove the peer is alive.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(server.silence, greaterThanOrEqualTo(const Duration(milliseconds: 250)));
+    await client.sendControl(const PingMessage());
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(server.silence, lessThan(const Duration(milliseconds: 100)));
   });
 
   test('closing one side ends the other side\'s record stream', () async {

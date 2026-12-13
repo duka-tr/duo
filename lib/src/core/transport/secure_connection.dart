@@ -49,6 +49,7 @@ class SecureConnection {
   int _pendingFrames = 0;
   late final StreamSubscription<Uint8List> _subscription;
   bool _closed = false;
+  DateTime _lastData = DateTime.now();
 
   static const int _pauseAbove = 64;
   static const int _resumeBelow = 16;
@@ -61,6 +62,11 @@ class SecureConnection {
 
   /// Records in the order they arrived. Closes when the connection ends.
   Stream<Record> get records => _records.stream;
+
+  /// How long nothing arrived from the peer. Zero while reading is paused
+  /// because this side has not caught up with what already arrived: the
+  /// peer is evidently alive then, however long this side is busy.
+  Duration get silence => _subscription.isPaused ? Duration.zero : DateTime.now().difference(_lastData);
 
   /// Completes when the connection has ended, for whatever reason.
   Future<void> get done => _done.future;
@@ -78,10 +84,18 @@ class SecureConnection {
     required int port,
     required DeviceIdentity identity,
     required Hello hello,
+    String? expectedId,
     Duration timeout = handshakeTimeout,
   }) async {
     final socket = await Socket.connect(address, port, timeout: timeout);
-    return _handshake(socket, identity: identity, hello: hello, initiator: true, timeout: timeout);
+    return _handshake(
+      socket,
+      identity: identity,
+      hello: hello,
+      initiator: true,
+      expectedId: expectedId,
+      timeout: timeout,
+    );
   }
 
   /// Runs the handshake as responder on a socket a server accepted.
@@ -97,6 +111,7 @@ class SecureConnection {
     required DeviceIdentity identity,
     required Hello hello,
     required bool initiator,
+    String? expectedId,
     required Duration timeout,
   }) async {
     // Read before anything can close the socket: a closed socket throws when
@@ -157,6 +172,12 @@ class SecureConnection {
       if (initiator) {
         await sendFrame(await handshake.writeMessage(const []));
         remoteHello = Hello.decode(await handshake.readMessage(await nextFrame()));
+        // Another device may now have the address an expected one had. Stop
+        // before the last message: the other device then never completes a
+        // connection to this one, and does not learn who knocked.
+        if (expectedId != null && await deviceIdForKey(handshake.remoteStaticKey!) != expectedId) {
+          throw UnexpectedPeerException(expectedId);
+        }
         await sendFrame(await handshake.writeMessage(hello.encode()));
       } else {
         await handshake.readMessage(await nextFrame());
@@ -186,6 +207,7 @@ class SecureConnection {
   void _attach(StreamSubscription<Uint8List> subscription, FrameDecoder decoder, List<Uint8List> early) {
     _subscription = subscription;
     subscription.onData((data) {
+      _lastData = DateTime.now();
       for (final frame in decoder.add(data)) {
         _enqueue(frame);
       }
@@ -271,4 +293,14 @@ class SecureConnection {
   Future<void> close() async {
     _shutdown();
   }
+}
+
+/// The device at an address is not the one that was expected there.
+class UnexpectedPeerException implements Exception {
+  UnexpectedPeerException(this.expectedId);
+
+  final String expectedId;
+
+  @override
+  String toString() => 'UnexpectedPeerException: $expectedId is no longer at this address';
 }

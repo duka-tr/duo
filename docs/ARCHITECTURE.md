@@ -42,7 +42,7 @@ The UI depends only on the `NodeApi` interface; widget tests use a fake node.
 | `storage/` | `TrustStore`; atomic, serialized JSON file writes. |
 | `history/` | `ChatEntry` and the append-only `HistoryStore`. |
 | `transfer/file_names.dart` | Making received names safe; creating files without overwriting. |
-| `node/` | `DuoNode` (implements `NodeApi`), sessions, file lanes, `PeerInfo`, `PairingRequest`. |
+| `node/` | `DuoNode` (implements `NodeApi`), sessions, file lanes, `PeerInfo`, `PairingRequest`, file hashing on another isolate. |
 
 ### Life of a connection
 
@@ -105,7 +105,7 @@ test/
 ├── architecture_test.dart    project rules: no Flutter in core, no hard-coded text, ARB parity, dependency list,
 │                             no web access, every decision in DECISIONS.md has a test
 ├── core/                     unit tests per module, real sockets and files on loopback
-│   └── node/duo_node_test.dart   end-to-end: two nodes pair, chat, send files, cancel, reconnect, unpair
+│   └── node/duo_node_test.dart   end-to-end: two nodes pair, chat, send files, cancel, continue, reconnect, unpair
 ├── app/                      settings
 ├── platform/                 platform services (Mark of the Web on Windows)
 ├── ui/app_smoke_test.dart    the whole app with a fake node, in English and Turkish, phone and desktop sizes

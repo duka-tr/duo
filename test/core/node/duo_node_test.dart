@@ -1,5 +1,6 @@
 // End-to-end smoke tests: two real nodes on loopback, real sockets, real
 // files. Each test names the decision it guards (docs/DECISIONS.md).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -24,6 +25,27 @@ Future<File> _randomFile(Directory directory, String name, int size) async {
   await file.writeAsBytes(Uint8List.fromList(List.generate(size, (_) => random.nextInt(256))));
   return file;
 }
+
+/// A large file made fast: one random megabyte, repeated. The hash still
+/// catches a byte in the wrong place, because the blocks differ by position.
+Future<File> _largeFile(Directory directory, String name, int megabytes) async {
+  final random = Random(7);
+  final block = Uint8List.fromList(List.generate(1024 * 1024, (_) => random.nextInt(256)));
+  final file = File('${directory.path}/$name');
+  await file.parent.create(recursive: true);
+  final sink = file.openWrite();
+  for (var i = 0; i < megabytes; i++) {
+    block[0] = i & 0xff;
+    block[1] = i >> 8;
+    sink.add(block);
+  }
+  await sink.close();
+  return file;
+}
+
+/// The next file that waits for the person on [b] to accept it (D-21).
+Future<ChatEntry> offered(TestNode b) =>
+    b.node.received.firstWhere((e) => e.status == EntryStatus.waiting).timeout(const Duration(seconds: 10));
 
 void main() {
   group('pairing (D-07)', () {
@@ -265,9 +287,6 @@ void main() {
   });
 
   group('asking before receiving (D-21)', () {
-    Future<ChatEntry> offered(TestNode b) =>
-        b.node.received.firstWhere((e) => e.status == EntryStatus.waiting).timeout(const Duration(seconds: 10));
-
     test('nothing is downloaded until the person accepts; then the file arrives whole', () async {
       final (a, b) = await startPair();
       await pairNodes(a, b);
@@ -357,6 +376,140 @@ void main() {
       await arrived.timeout(const Duration(seconds: 10));
       expect(statuses, [EntryStatus.received]);
     });
+  });
+
+  group('continuing interrupted transfers (D-22)', () {
+    test('a transfer cut off midway continues where it stopped, is not asked about again, and arrives whole', () async {
+      final (a, b) = await startPair();
+      await pairNodes(a, b);
+      b.acceptFiles = false;
+      final asked = offered(b);
+      final source = await _largeFile(a.root, 'film.bin', 256);
+      final sent = await a.node.sendFile(b.node.id, source);
+      await asked;
+      await b.node.acceptFile(a.node.id, sent.id);
+      await waitFor(b.node, () => (b.node.progressOf(sent.id)?.bytesDone ?? 0) > 32 * 1024 * 1024);
+
+      // The receiver goes away in the middle, as when a phone drops off the
+      // network; its partial file stays.
+      final bRoot = b.root;
+      final bId = b.node.id;
+      await b.shutdown();
+      final kept = b.downloads.listSync().whereType<File>().singleWhere((f) => f.path.endsWith('.part'));
+      final keptBytes = await kept.length();
+      expect(keptBytes, greaterThan(0));
+      await waitFor(a.node, () async => (await _entry(a, bId, sent.id)).status == EntryStatus.queued);
+
+      final b2 = await TestNode.create('Beta', root: bRoot);
+      addTearDown(b2.destroy);
+      b2.acceptFiles = false;
+      // The receiver reports where it continues as its first progress. Change
+      // notifications are batched, so the first one seen may already include
+      // a chunk or two; starting over would show a few kilobytes instead.
+      var firstProgress = -1;
+      final watch = b2.node.changes.listen((_) {
+        final progress = b2.node.progressOf(sent.id);
+        if (firstProgress < 0 && progress != null) {
+          firstProgress = progress.bytesDone;
+        }
+      });
+      addTearDown(watch.cancel);
+      await b2.node.start();
+      b2.announceTo(a);
+      a.announceTo(b2);
+
+      await waitFor(
+        b2.node,
+        () async => (await _entry(b2, a.node.id, sent.id)).status == EntryStatus.received,
+        timeout: const Duration(seconds: 60),
+      );
+      expect(
+        firstProgress,
+        inInclusiveRange(keptBytes, keptBytes + 1024 * 1024),
+        reason: 'continued, not started over',
+      );
+      final received = await _entry(b2, a.node.id, sent.id);
+      expect(await _sameContent(File(received.path!), source), isTrue);
+      await waitFor(a.node, () async => (await _entry(a, bId, sent.id)).status == EntryStatus.delivered);
+      expect(b2.downloads.listSync().where((f) => f.path.endsWith('.part')), isEmpty);
+    });
+
+    test('a file offered again while the first copy is still being stored is stored once', () async {
+      // Seen on a phone: storing a 3 GB file took long enough for the
+      // connection to break and the sender to offer the file again.
+      final storing = Completer<void>();
+      final published = Completer<void>();
+      final a = await TestNode.create('Alpha');
+      addTearDown(a.destroy);
+      await a.node.start();
+      final b = await TestNode.create(
+        'Beta',
+        publishReceivedFile: (file) async {
+          if (!published.isCompleted) {
+            published.complete();
+          }
+          await storing.future;
+          return null;
+        },
+      );
+      addTearDown(b.destroy);
+      await b.node.start();
+      a.announceTo(b);
+      b.announceTo(a);
+      await waitFor(a.node, () => a.node.peer(b.node.id)?.nearby ?? false);
+      await pairNodes(a, b);
+      final source = await _randomFile(a.root, 'big.bin', 200 * 1024);
+      final sent = await a.node.sendFile(b.node.id, source);
+      await published.future.timeout(const Duration(seconds: 10));
+
+      // The sender loses the connection before its acknowledgement arrives.
+      final aRoot = a.root;
+      final aId = a.node.id;
+      await a.shutdown();
+      final a2 = await TestNode.create('Alpha', root: aRoot);
+      addTearDown(a2.destroy);
+      await a2.node.start();
+      a2.announceTo(b);
+      b.announceTo(a2);
+      await waitFor(a2.node, () => a2.node.peer(b.node.id)?.link == PeerLink.online);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      storing.complete();
+
+      await waitFor(a2.node, () async => (await _entry(a2, b.node.id, sent.id)).status == EntryStatus.delivered);
+      expect((await _entry(b, aId, sent.id)).status, EntryStatus.received);
+      final files = b.downloads.listSync().whereType<File>().toList();
+      expect(files.map((f) => f.uri.pathSegments.last), ['big.bin'], reason: 'one copy, no partial file');
+      expect(await _sameContent(files.single, source), isTrue);
+    });
+
+    test('partial files are kept for a week, then removed when the app starts', () async {
+      final node = await TestNode.create('Gamma');
+      addTearDown(node.destroy);
+      await node.downloads.create(recursive: true);
+      final fresh = File('${node.downloads.path}/.duo-0123456789abcdef0123456789abcdef.part')..writeAsBytesSync([1]);
+      final old = File('${node.downloads.path}/.duo-fedcba9876543210fedcba9876543210.part')..writeAsBytesSync([2]);
+      old.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 8)));
+      final unrelated = File('${node.downloads.path}/photo.part')..writeAsBytesSync([3]);
+      unrelated.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 30)));
+
+      await node.node.start();
+      await waitFor(node.node, () => !old.existsSync());
+      expect(fresh.existsSync(), isTrue);
+      expect(unrelated.existsSync(), isTrue, reason: 'only Duo\'s own partial files are touched');
+    });
+  });
+
+  test('D-23: a new name reaches connected devices at once, and is remembered', () async {
+    final (a, b) = await startPair();
+    await pairNodes(a, b);
+    expect(b.node.peer(a.node.id)!.name, 'Alpha');
+
+    a.deviceName = 'Office PC';
+    a.node.announce();
+
+    await waitFor(b.node, () => b.node.peer(a.node.id)!.name == 'Office PC');
+    expect(b.node.trustStore[a.node.id]!.name, 'Office PC', reason: 'shown so while offline too');
+    expect(b.node.peer(a.node.id)!.link, PeerLink.online, reason: 'without reconnecting');
   });
 
   group('unpairing (D-08)', () {
@@ -469,4 +622,33 @@ void main() {
     (await bRequest.timeout(const Duration(seconds: 5))).accept();
     await waitFor(a.node, () => a.node.peer(b.node.id)?.isOnline ?? false);
   });
+}
+
+/// Compares two files without loading either into memory at once.
+Future<bool> _sameContent(File a, File b) async {
+  if (await a.length() != await b.length()) {
+    return false;
+  }
+  final ra = await a.open();
+  final rb = await b.open();
+  try {
+    while (true) {
+      final x = await ra.read(1 << 20);
+      final y = await rb.read(1 << 20);
+      if (x.isEmpty) {
+        return y.isEmpty;
+      }
+      if (x.length != y.length) {
+        return false;
+      }
+      for (var i = 0; i < x.length; i++) {
+        if (x[i] != y[i]) {
+          return false;
+        }
+      }
+    }
+  } finally {
+    await ra.close();
+    await rb.close();
+  }
 }

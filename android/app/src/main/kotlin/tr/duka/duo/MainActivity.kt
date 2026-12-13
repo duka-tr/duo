@@ -7,6 +7,8 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -15,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Hosts the Flutter UI and answers the few platform calls Duo needs
@@ -22,6 +25,10 @@ import java.io.File
  */
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+
+    /** Copies run here, one at a time: a large file takes many seconds. */
+    private val copier = Executors.newSingleThreadExecutor()
+    private val mainThread = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -33,7 +40,17 @@ class MainActivity : FlutterActivity() {
                         setMulticastLock(call.argument<Boolean>("enabled") == true)
                         result.success(null)
                     }
-                    "publishToDownloads" -> result.success(publishToDownloads(File(call.argument<String>("path")!!)))
+                    "publishToDownloads" -> {
+                        val file = File(call.argument<String>("path")!!)
+                        copier.execute {
+                            try {
+                                val location = publishToDownloads(file)
+                                mainThread.post { result.success(location) }
+                            } catch (e: Exception) {
+                                mainThread.post { result.error("platform", e.message, null) }
+                            }
+                        }
+                    }
                     "openFile" -> result.success(openFile(call.argument<String>("location")!!))
                     "openUrl" -> result.success(openUrl(call.argument<String>("url")!!))
                     else -> result.notImplemented()

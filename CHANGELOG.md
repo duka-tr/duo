@@ -3,6 +3,25 @@
 All notable changes to Duo are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Duo is described as file and message sharing between your devices; in the app a conversation is now called the
+  history ("Delete history").
+- An interrupted file transfer continues where it stopped instead of starting over. A partly received file is kept
+  for a week.
+
+### Fixed
+
+- On Android, storing a large received file no longer freezes the app.
+- A device's new name shows on the other device at once, not only after reconnecting.
+- Pairing a device at an address another paired device had before could fail on the first try.
+
+### Removed
+
+- The button that sent the clipboard text: pasting into the message field does the same.
+
 ## [1.0.0] - 2026-12-13
 
 First release.
@@ -21,4 +40,5 @@ First release.
 - English and Turkish.
 - Windows and Android apps; Linux and macOS build from source.
 
+[Unreleased]: https://github.com/duka-tr/duo/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/duka-tr/duo/releases/tag/v1.0.0

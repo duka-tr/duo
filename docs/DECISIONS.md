@@ -160,12 +160,10 @@ one kept. A later connection means the peer lost the old one, so the old one is 
 
 **Decision.** Files are sent one at a time per device, in chunks of up to 65,518 bytes, with SHA-256 over the whole
 content checked at the end. Data is written to a hidden `.duo-<id>.part` file and renamed when complete. Either side can
-cancel. An interrupted transfer starts again from the beginning on the next connection. Leftover `.part` files are
-removed on start.
+cancel. An interrupted transfer continues on the next connection (D-22).
 
 **Why.** Streaming keeps memory flat for any file size. The hash catches damage the transport cannot (for example a
-file that changed while it was sent). Resuming is a possible later improvement; restarting is simple and always
-correct.
+file that changed while it was sent).
 
 **Guarded by.** `test/core/node/duo_node_test.dart`, `test/core/transport/secure_connection_test.dart`
 
@@ -255,3 +253,52 @@ saves the network from carrying files nobody wanted.
 **Guarded by.** `test/core/node/duo_node_test.dart`, `test/core/protocol/messages_test.dart`,
 `test/core/storage/storage_test.dart`, `test/app/settings_test.dart`, `test/ui/app_smoke_test.dart`
 
+## D-22 Interrupted transfers continue where they stopped
+
+**Decision.** A sender offers files as resumable (`"resume": true`). When the connection breaks, the receiver keeps
+the partial `.duo-<id>.part` file; when the same file is offered again, it answers `file-accept` with `from`, the
+number of bytes it has, and the sender continues from there. The SHA-256 still covers the whole file, so the kept
+bytes are checked like the rest; both sides compute it on another isolate, the receiver once the file is complete and
+the sender once per file, remembered across attempts. A file that already arrived is answered with `from` equal to
+its size, so no data is sent again. A partly received file is not asked about again, because the person already accepted it. Partial files are
+kept for 7 days and removed when the app starts after that. Whether a connection is silent is measured when bytes
+arrive, not when they are handled, so a device that is busy for a while does not drop a living connection.
+Checking and storing a complete file runs beside the connection, not in its way, and may outlast it; if the same file
+is offered again meanwhile, the answer waits until it is stored, and is then that it already arrived. On Android the
+copy into Downloads runs off the UI thread.
+
+**Why.** Found with a 2.8 GB video sent from a PC to a phone: the connection broke after 20 to 95 seconds, every
+time, and each retry started from zero, so the file never arrived. The same file went through on a PC on its own, so
+the cause lies in the phone or the Wi-Fi, which Duo cannot control; continuing makes any break cost only the bytes in
+flight. A first version hashed the kept bytes again on every continuation; on the phone that took 30 seconds at
+1.6 GB with breaks every minute, so the hash moved to the end. The next run showed that storing 3 GB also took long
+enough for the connection to break: the file was offered again, taken for a new one, and the copy that had arrived
+was marked as failed. Peers without these fields (1.0.0) still start over,
+as before.
+
+**Guarded by.** `test/core/node/duo_node_test.dart`, `test/core/node/file_hash_test.dart`,
+`test/core/protocol/messages_test.dart`, `test/core/transport/secure_connection_test.dart`
+
+## D-23 A new device name reaches connected devices at once
+
+**Decision.** When the name changes in Settings, every open connection to a paired device gets a `name` message; the
+peer shows the new name and stores it. The name in the hello is still what a new connection starts with. Beacons are
+not used for this: anyone on the network could send one.
+
+**Why.** Seen on the phone: the PC was renamed and the phone kept the old name until the connection happened to break.
+A name message is only taken from a paired device, so the pairing dialog keeps the name it showed.
+
+**Guarded by.** `test/core/node/duo_node_test.dart`, `test/core/protocol/messages_test.dart`
+
+## D-24 Reconnecting to a stored address stops if another device is there
+
+**Decision.** When Duo reconnects to a paired device at its last address, the handshake checks the key the other side
+sends in the second message. If it is not the expected device, Duo stops before the third message, so the other
+device never gets a connection and does not learn which device knocked.
+
+**Why.** Seen while pairing the phone after reinstalling Duo: the PC still kept the old phone, which had the same
+address, and kept reconnecting to it. Those connections reached the new phone as an unknown device knocking, next
+to the pairing in progress; the first pairing failed, most likely because of them. Before, the PC found the mismatch
+only after the handshake was complete, when the phone already had a connection.
+
+**Guarded by.** `test/core/transport/secure_connection_test.dart`

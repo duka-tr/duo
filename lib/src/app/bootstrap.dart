@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import '../core/identity/device_identity.dart';
 import '../core/node/duo_node.dart';
 import '../platform/platform_services.dart';
@@ -68,6 +70,7 @@ Future<DuoServices> startDuo(PlatformServices platform) async {
     form: platform.deviceForm(),
     appVersion: appVersion,
     publishReceivedFile: platform.publishReceivedFile,
+    log: kDebugMode ? (message) => debugPrint('duo: $message') : null,
   );
   await platform.setMulticastEnabled(true);
   await node.start();

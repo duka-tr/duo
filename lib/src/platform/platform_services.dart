@@ -118,7 +118,13 @@ class IoPlatformServices implements PlatformServices {
     if (!Platform.isAndroid) {
       return null;
     }
-    final location = await _channel.invokeMethod<String>('publishToDownloads', {'path': file.path});
+    final String? location;
+    try {
+      location = await _channel.invokeMethod<String>('publishToDownloads', {'path': file.path});
+    } on PlatformException catch (error) {
+      // Reported like any other failure to store the file.
+      throw FileSystemException('could not copy to Downloads: ${error.message}', file.path);
+    }
     if (location != null && await file.exists()) {
       await file.delete();
     }

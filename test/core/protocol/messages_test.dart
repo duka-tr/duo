@@ -57,6 +57,8 @@ void main() {
       '{"t":"file-end","id":"$_id","sha256":"AAAA"}',
       '{"t":"file-end","id":"$_id","sha256":"%%%"}',
       '{"t":"auth","trusted":"yes"}',
+      '{"t":"file-accept","id":"$_id","from":-5}',
+      '{"t":"file-accept","id":"$_id","from":"5"}',
     ];
     for (final input in bad) {
       expect(() => ControlMessage.decode(utf8.encode(input)), throwsA(isA<ProtocolException>()), reason: input);
@@ -79,6 +81,36 @@ void main() {
   test('D-21: file-accept round-trips', () {
     final decoded = ControlMessage.decode(const FileAcceptMessage(id: 'abcdefabcdefabcdefabcdefabcdefab').encode());
     expect(decoded, isA<FileAcceptMessage>().having((m) => m.id, 'id', 'abcdefabcdefabcdefabcdefabcdefab'));
+  });
+
+  test('D-22: a resumable offer and an accept with an offset round-trip; older peers omit both', () {
+    const offer = FileOfferMessage(id: _id, sentAt: 1, name: 'a', size: 10, resumable: true);
+    expect(
+      ControlMessage.decode(offer.encode()),
+      isA<FileOfferMessage>().having((m) => m.resumable, 'resumable', isTrue).having((m) => m.size, 'size', 10),
+    );
+    expect(
+      ControlMessage.decode(const FileAcceptMessage(id: _id, from: 7).encode()),
+      isA<FileAcceptMessage>().having((m) => m.from, 'from', 7),
+    );
+    // What a 1.0.0 device sends: no "resume", no "from".
+    final old = ControlMessage.decode(utf8.encode('{"t":"file","id":"$_id","ts":1,"name":"a","size":10}'));
+    expect(old, isA<FileOfferMessage>().having((m) => m.resumable, 'resumable', isFalse));
+    final oldAccept = ControlMessage.decode(utf8.encode('{"t":"file-accept","id":"$_id"}'));
+    expect(oldAccept, isA<FileAcceptMessage>().having((m) => m.from, 'from', 0));
+    // And what goes to it: the plain forms, unless resuming was offered.
+    expect(const FileAcceptMessage(id: _id).toJson().containsKey('from'), isFalse);
+    expect(const FileOfferMessage(id: _id, sentAt: 1, name: 'a', size: 10).toJson().containsKey('resume'), isFalse);
+  });
+
+  test('D-23: a name message round-trips and is clipped like the hello name', () {
+    expect(
+      ControlMessage.decode(const NameMessage('Ofis PC').encode()),
+      isA<NameMessage>().having((m) => m.name, 'name', 'Ofis PC'),
+    );
+    final long = ControlMessage.decode(NameMessage('x' * 500).encode()) as NameMessage;
+    expect(long.name.length, maxDeviceNameLength);
+    expect(() => ControlMessage.decode(utf8.encode('{"t":"name"}')), throwsA(isA<ProtocolException>()));
   });
 
   group('Hello', () {

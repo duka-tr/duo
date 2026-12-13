@@ -28,6 +28,10 @@ class TestNode {
   bool get acceptFiles => _acceptFiles[node] ?? true;
   set acceptFiles(bool value) => _acceptFiles[node] = value;
 
+  /// The node's device name, as set in Settings.
+  static final Map<DuoNode, String> _names = {};
+  set deviceName(String value) => _names[node] = value;
+
   final String name;
   final Directory root;
   final DuoNode node;
@@ -35,7 +39,13 @@ class TestNode {
 
   Directory get downloads => Directory('${root.path}/downloads');
 
-  static Future<TestNode> create(String name, {DeviceIdentity? identity, Directory? root, String form = ''}) async {
+  static Future<TestNode> create(
+    String name, {
+    DeviceIdentity? identity,
+    Directory? root,
+    String form = '',
+    Future<String?> Function(File file)? publishReceivedFile,
+  }) async {
     final directory = root ?? await Directory.systemTemp.createTemp('duo_node_');
     DiscoveryService? service;
     late final DuoNode node;
@@ -43,13 +53,14 @@ class TestNode {
       identity: identity ?? await DeviceIdentity.loadOrCreate(File('${directory.path}/identity.json')),
       dataDirectory: Directory('${directory.path}/data'),
       downloadDirectory: () async => Directory('${directory.path}/downloads'),
-      deviceName: () => name,
+      deviceName: () => TestNode._names[node] ?? name,
       platform: 'test',
       form: form,
       appVersion: '0.0.0',
       acceptFilesWithoutAsking: () => TestNode._acceptFiles[node] ?? true,
       tcpPort: 0,
       timings: testTimings,
+      publishReceivedFile: publishReceivedFile,
       discoveryFactory: (beacon) => service = DiscoveryService(
         beacon: beacon,
         port: 0,

@@ -151,13 +151,14 @@ Pairing messages outside pairing, and chat messages before the connection is rea
 | Message | Direction | Meaning |
 |---|---|---|
 | `{"t": "text", "id", "ts", "text"}` | sender → receiver | A text message, at most 256 KiB of UTF-8. |
-| `{"t": "file", "id", "ts", "name", "size"}` | sender → receiver | Offers a file; its chunks follow once accepted. |
-| `{"t": "file-accept", "id"}` | receiver → sender | Send the data of this file now. |
+| `{"t": "file", "id", "ts", "name", "size", "resume"?}` | sender → receiver | Offers a file; its chunks follow once accepted. `resume: true`: the sender can start at an offset. |
+| `{"t": "file-accept", "id", "from"?}` | receiver → sender | Send the data of this file now, starting at byte `from` (default 0). |
 | `{"t": "file-end", "id", "sha256"}` | sender → receiver | All chunks sent; base64 SHA-256 of the whole file. |
 | `{"t": "file-cancel", "id"}` | either | Stop this transfer; nobody acknowledges it. |
 | `{"t": "ack", "id"}` | receiver → sender | Stored. |
 | `{"t": "fail", "id", "reason"}` | receiver → sender | Not stored: `checksum`, `size`, `storage`, or `declined` by the person. |
 | `{"t": "ping"}` / `{"t": "pong"}` | either | Keep-alive. |
+| `{"t": "name", "name": "Office PC"}` | either | The sender's device name changed (D-23); only taken once paired. Clipped to 64 characters. |
 
 Rules:
 
@@ -167,13 +168,17 @@ Rules:
 - After `file`, the sender waits for `file-accept`, `fail` or `file-cancel` before sending any chunk. A receiver that
   receives files without asking answers `file-accept` at once; otherwise it answers when the person accepts
   (`file-accept`) or declines (`fail` with `declined`). Other messages keep flowing meanwhile.
-- Files are sent one at a time per connection. A transfer interrupted by a lost connection is sent again from the
-  start on the next connection, with the same ID.
+- Files are sent one at a time per connection. A transfer interrupted by a lost connection is offered again on the
+  next connection, with the same ID.
+- `from` may only be non-zero when the offer had `resume: true`, and must not exceed `size`. The receiver sets it to
+  the bytes it kept from an interrupted transfer (or to `size` when it already stored the file); the sender then sends
+  only the bytes after it. `sha256` in `file-end` still covers the whole file. A receiver that does not know `resume`
+  answers without `from`, and the file is sent from the start.
 
 ### 4.4 Keep-alive
 
 A device sends `ping` after 15 seconds without sending anything, and closes a connection on which nothing arrived for
-40 seconds.
+40 seconds. "Arrived" means received from the network, even if the device has not processed it yet.
 
 ### 4.5 Two connections at once
 

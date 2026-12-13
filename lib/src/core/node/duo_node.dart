@@ -4,8 +4,6 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:cryptography/cryptography.dart';
-
 import '../discovery/beacon.dart';
 import '../discovery/discovery_service.dart';
 import '../history/chat_entry.dart';
@@ -18,6 +16,7 @@ import '../storage/trust_store.dart';
 import '../transfer/file_names.dart';
 import '../transport/secure_connection.dart';
 import '../util/ids.dart';
+import 'file_hash.dart';
 import 'node_api.dart';
 import 'peer.dart';
 
@@ -37,6 +36,7 @@ class NodeTimings {
     this.maxBackoff = const Duration(seconds: 60),
     this.progressInterval = const Duration(milliseconds: 100),
     this.approvalHintDelay = const Duration(seconds: 1),
+    this.partFileLifetime = const Duration(days: 7),
   });
 
   /// A ping is sent after this long without sending anything.
@@ -67,6 +67,10 @@ class NodeTimings {
   /// An offered file not accepted within this time shows as waiting for
   /// the other device. Devices that accept by themselves answer sooner.
   final Duration approvalHintDelay;
+
+  /// How long a partly received file is kept for the sender to continue it
+  /// (decision D-22). Older ones are deleted when the node starts.
+  final Duration partFileLifetime;
 }
 
 /// The heart of Duo: finds devices, keeps encrypted connections to paired
@@ -87,6 +91,7 @@ class DuoNode implements NodeApi {
     this.tcpPort = defaultTcpPort,
     this.timings = const NodeTimings(),
     this.publishReceivedFile,
+    this.log,
     DiscoveryService Function(Beacon Function() beacon)? discoveryFactory,
   }) : _discoveryFactory = discoveryFactory ?? ((beacon) => DiscoveryService(beacon: beacon)),
        _acceptFilesWithoutAsking = acceptFilesWithoutAsking ?? (() => true);
@@ -118,6 +123,16 @@ class DuoNode implements NodeApi {
   /// content URI). Null keeps the file in [downloadDirectory]. On Android
   /// the files go to the shared Downloads folder this way.
   final Future<String?> Function(File file)? publishReceivedFile;
+
+  /// Diagnostics, such as why a connection ended. The app passes a printer
+  /// in debug builds only; nothing is stored or sent anywhere.
+  final void Function(String message)? log;
+
+  final FileHashCache _fileHashes = FileHashCache();
+
+  /// Received files being checked and stored, by id. This can outlast the
+  /// connection they came on; an offer of the same file waits for it.
+  final Map<String, Future<void>> _finishing = {};
 
   late final TrustStore trustStore = TrustStore(File('${dataDirectory.path}${Platform.pathSeparator}trusted.json'));
   late final HistoryStore history = HistoryStore(Directory('${dataDirectory.path}${Platform.pathSeparator}history'));
@@ -198,8 +213,9 @@ class DuoNode implements NodeApi {
     _notify();
   }
 
-  /// Deletes partial downloads left by a crash. Nothing is being received
-  /// before the node starts, so every `.duo-*.part` file is stale.
+  /// Deletes partial downloads that were not continued within
+  /// [NodeTimings.partFileLifetime]. Younger ones stay, so the sender can
+  /// continue them (decision D-22).
   Future<void> _removeStalePartFiles() async {
     try {
       final directory = await downloadDirectory();
@@ -209,7 +225,10 @@ class DuoNode implements NodeApi {
       await for (final entity in directory.list()) {
         final name = entity.uri.pathSegments.last;
         if (entity is File && name.startsWith('.duo-') && name.endsWith('.part')) {
-          await entity.delete();
+          final age = DateTime.now().difference(await entity.lastModified());
+          if (age > timings.partFileLifetime) {
+            await entity.delete();
+          }
         }
       }
     } on FileSystemException {
@@ -237,7 +256,7 @@ class DuoNode implements NodeApi {
     _sessions.clear();
     // Let running work finish against closed connections, so no file is
     // still open or half-written when the caller goes on.
-    await Future.wait([for (final lane in _fileLanes.values) lane.idle]);
+    await Future.wait([for (final lane in _fileLanes.values) lane.idle, ..._finishing.values]);
     await history.flush();
     await trustStore.flush();
     _notify(immediately: true);
@@ -288,7 +307,25 @@ class DuoNode implements NodeApi {
 
   /// Sends a beacon now, for example after the device name changed.
   @override
-  void announce() => _discovery?.announce();
+  void announce() {
+    _discovery?.announce();
+    // Connected devices learn a new name over the encrypted connection, not
+    // from beacons, which anyone on the network could fake (D-23).
+    final name = _deviceName();
+    if (name == _announcedName) {
+      return;
+    }
+    _announcedName = name;
+    for (final session in _sessions.values) {
+      if (session.isReady) {
+        unawaited(session.sendName(name));
+      }
+    }
+  }
+
+  /// The name the open connections know; the hello carried the one at the
+  /// time each connection opened.
+  String? _announcedName;
 
   /// Opens the network listeners again and looks for peers. Called when the
   /// app returns to the foreground: Android can leave the sockets of an app
@@ -357,7 +394,7 @@ class DuoNode implements NodeApi {
     }
     return PeerInfo(
       id: peerId,
-      name: session?.connection.remoteHello.name ?? trusted?.name ?? seen?.beacon.name ?? peerId,
+      name: session?.remoteName ?? trusted?.name ?? seen?.beacon.name ?? peerId,
       platform: session?.connection.remoteHello.platform ?? trusted?.platform ?? seen?.beacon.platform ?? '',
       form: session?.connection.remoteHello.form ?? trusted?.form ?? seen?.beacon.form ?? '',
       paired: trusted != null,
@@ -565,6 +602,7 @@ class DuoNode implements NodeApi {
         port: port,
         identity: identity,
         hello: _hello,
+        expectedId: expectedId,
       );
       if (expectedId != null && connection.remoteId != expectedId) {
         // A different device answers at that address now.
@@ -822,9 +860,11 @@ class _Session {
 
   /// Outgoing offers waiting for the peer's [FileAcceptMessage].
   final Map<String, Completer<ControlMessage>> _awaitingStart = {};
-  DateTime _lastReceived = DateTime.now();
   DateTime _lastSent = DateTime.now();
   Timer? _keepAlive;
+
+  /// The peer's name: from the hello, then from [NameMessage]s (D-23).
+  late String remoteName = connection.remoteHello.name;
 
   String get peerId => connection.remoteId;
   bool get isReady => _phase == _Phase.ready;
@@ -845,7 +885,6 @@ class _Session {
     try {
       await _send(AuthMessage(trusted: _weTrustPeer));
       await for (final record in connection.records) {
-        _lastReceived = DateTime.now();
         switch (record) {
           case ControlRecord(:final message):
             await _handle(ControlMessage.decode(message));
@@ -856,20 +895,29 @@ class _Session {
           break;
         }
       }
-    } catch (_) {
+      if (_phase != _Phase.closed) {
+        node.log?.call('connection to $peerId closed by the other side');
+      }
+    } catch (error) {
       // Protocol errors and broken connections end the session. Everything
       // in progress is cleaned up below; queued messages stay queued.
+      node.log?.call('connection to $peerId ended: $error');
     } finally {
       await close();
     }
   }
 
   void _checkAlive() {
-    final now = DateTime.now();
-    if (now.difference(_lastReceived) > node.timings.idleTimeout) {
+    // Measured where data arrives, not where it is handled: this side may be
+    // busy for a while, for example waiting for the hash of a large file
+    // (D-22).
+    final silence = connection.silence;
+    if (silence > node.timings.idleTimeout) {
+      node.log?.call('connection to $peerId timed out after ${silence.inSeconds} s of silence');
       unawaited(close());
       return;
     }
+    final now = DateTime.now();
     if (now.difference(_lastSent) >= node.timings.pingInterval) {
       unawaited(_send(const PingMessage()).catchError((Object _) {}));
     }
@@ -887,6 +935,17 @@ class _Session {
       case PongMessage():
       case UnknownMessage():
         break;
+      case NameMessage(:final name):
+        // Only a paired device's name is shown and stored; before that the
+        // pairing dialog keeps the name it started with.
+        if (_phase == _Phase.ready && name.trim().isNotEmpty) {
+          remoteName = name;
+          final trusted = node.trustStore[peerId];
+          if (trusted != null) {
+            await node.trustStore.put(trusted.copyWith(name: name));
+          }
+          node._notify();
+        }
       case AuthMessage(:final trusted):
         if (_phase != _Phase.auth || _peerTrustsUs != null) {
           throw ProtocolException('unexpected auth');
@@ -1069,6 +1128,15 @@ class _Session {
 
   Future<void> sendFileMessage(ControlMessage message) => _send(message);
 
+  /// Tells the peer this device's new name (D-23).
+  Future<void> sendName(String name) async {
+    try {
+      await _send(NameMessage(name));
+    } catch (_) {
+      // Connection gone; the next one carries the name in its hello.
+    }
+  }
+
   Future<void> sendChunk(Uint8List transferId, List<int> data) {
     _lastSent = DateTime.now();
     return connection.sendChunk(transferId, data);
@@ -1093,12 +1161,29 @@ class _Session {
         }
         // Acknowledge duplicates too: the first ack may have been lost.
         await _send(AckMessage(id: id));
-      case FileOfferMessage():
-        await _startIncoming(message);
+      case FileOfferMessage(:final id):
+        final finishing = node._finishing[id];
+        if (finishing == null) {
+          await _startIncoming(message);
+        } else {
+          // The same file arrived on an earlier connection and is still
+          // being checked: answer once that is done, as a duplicate.
+          unawaited(finishing.then((_) => _startIncoming(message)).catchError((Object _) {}));
+        }
       case FileAcceptMessage(:final id):
         _awaitingStart.remove(id)?.complete(message);
-      case FileEndMessage():
-        await _finishIncoming(message);
+      case FileEndMessage(:final id):
+        if (_duplicates.remove(id)) {
+          await _send(AckMessage(id: id));
+        } else if (_incoming.remove(id) case final incoming?) {
+          // Hashing and storing a large file takes a while; meanwhile this
+          // connection keeps answering, so it is not dropped as silent.
+          final done = _finishIncoming(incoming, message).catchError((Object error) {
+            node.log?.call('finishing $id: $error');
+          });
+          node._finishing[id] = done;
+          unawaited(done.whenComplete(() => node._finishing.remove(id)));
+        }
       case FileCancelMessage(:final id):
         final pending = _pending.remove(id);
         if (pending != null) {
@@ -1139,10 +1224,11 @@ class _Session {
   Future<void> _startIncoming(FileOfferMessage offer) async {
     final known = await node.history.find(peerId, offer.id);
     if (known != null && known.status == EntryStatus.received) {
-      // Already have it (our ack was lost); the sender will send the data
-      // again, which is ignored, and gets a fresh ack at the end.
+      // Already have it (our ack was lost). A sender that can resume skips the
+      // data; an older one sends it again, and it is ignored. Either way it
+      // gets a fresh ack at the end.
       _duplicates.add(offer.id);
-      await _send(FileAcceptMessage(id: offer.id));
+      await _send(FileAcceptMessage(id: offer.id, from: offer.resumable ? offer.size : 0));
       return;
     }
     final name = sanitizeFileName(offer.name);
@@ -1156,7 +1242,9 @@ class _Session {
       fileName: name,
       fileSize: offer.size,
     );
-    if (node._acceptFilesWithoutAsking()) {
+    // A file whose first part already arrived was accepted before; it is not
+    // asked about again.
+    if (node._acceptFilesWithoutAsking() || (offer.resumable && await (await _partOf(offer.id)).exists())) {
       await _receive(offer, entry, announced: false);
       return;
     }
@@ -1193,18 +1281,31 @@ class _Session {
     return true;
   }
 
-  /// Opens the partial file and tells the sender to start.
+  /// Where the data of an incoming file is collected until it is complete.
+  Future<File> _partOf(String id) async {
+    final directory = await node.downloadDirectory();
+    return File('${directory.path}${Platform.pathSeparator}.duo-$id.part');
+  }
+
+  /// Opens the partial file and tells the sender to start, or to continue
+  /// after the bytes an interrupted transfer left (decision D-22).
   Future<void> _receive(FileOfferMessage offer, ChatEntry entry, {required bool announced}) async {
     var current = entry;
     try {
       final directory = await node.downloadDirectory();
       await directory.create(recursive: true);
-      final part = File('${directory.path}${Platform.pathSeparator}.duo-${offer.id}.part');
-      final sink = await part.open(mode: FileMode.write);
-      _incoming[offer.id] = _IncomingFile(offer, current, directory, part, sink)..announced = announced;
+      final part = await _partOf(offer.id);
+      final kept = offer.resumable && await part.exists() ? await part.length() : 0;
+      final from = kept <= offer.size ? kept : 0;
+      final sink = await part.open(mode: from > 0 ? FileMode.append : FileMode.write);
+      final incoming = _IncomingFile(offer, current, directory, part, sink)..announced = announced;
+      if (from > 0) {
+        incoming.received = from;
+      }
+      _incoming[offer.id] = incoming;
       await node._update(current);
-      node._setProgress(offer.id, TransferProgress(0, offer.size));
-      await _send(FileAcceptMessage(id: offer.id));
+      node._setProgress(offer.id, TransferProgress(from, offer.size));
+      await _send(FileAcceptMessage(id: offer.id, from: from));
     } on FileSystemException {
       current = current.copyWith(status: EntryStatus.failed, failReason: FailReason.storage);
       await node._update(current);
@@ -1232,7 +1333,6 @@ class _Session {
       await _failIncoming(incoming, FailReason.storage);
       return;
     }
-    incoming.hash.add(data);
     final now = DateTime.now();
     if (now.difference(incoming.lastProgress) >= node.timings.progressInterval) {
       incoming.lastProgress = now;
@@ -1240,18 +1340,17 @@ class _Session {
     }
   }
 
-  Future<void> _finishIncoming(FileEndMessage end) async {
-    if (_duplicates.remove(end.id)) {
-      await _send(AckMessage(id: end.id));
+  Future<void> _finishIncoming(_IncomingFile incoming, FileEndMessage end) async {
+    final List<int> digest;
+    try {
+      await incoming.closeSink();
+      // Hashed once, when complete, so a transfer continued after breaks
+      // costs nothing extra (decision D-22).
+      digest = await sha256OfFile(incoming.part.path);
+    } on FileSystemException {
+      await _failIncoming(incoming, FailReason.storage, alreadyRemoved: true);
       return;
     }
-    final incoming = _incoming.remove(end.id);
-    if (incoming == null) {
-      return;
-    }
-    await incoming.closeSink();
-    incoming.hash.close();
-    final digest = (await incoming.hash.hash()).bytes;
     if (incoming.received != incoming.offer.size) {
       await _failIncoming(incoming, FailReason.size, alreadyRemoved: true);
       return;
@@ -1260,8 +1359,9 @@ class _Session {
       await _failIncoming(incoming, FailReason.checksum, alreadyRemoved: true);
       return;
     }
+    File? target;
     try {
-      final target = await createUniqueFile(incoming.directory, incoming.entry.fileName!);
+      target = await createUniqueFile(incoming.directory, incoming.entry.fileName!);
       await incoming.part.rename(target.path);
       final published = await node.publishReceivedFile?.call(target);
       final entry = incoming.entry.copyWith(
@@ -1276,6 +1376,11 @@ class _Session {
       }
       await _send(AckMessage(id: end.id));
     } on FileSystemException {
+      try {
+        await target?.delete();
+      } on FileSystemException {
+        // Never created, or already gone.
+      }
       await _failIncoming(incoming, FailReason.storage, alreadyRemoved: true);
     }
   }
@@ -1314,10 +1419,13 @@ class _Session {
 
   // ---- Shutdown ------------------------------------------------------------
 
-  Future<void> close() async {
-    if (_phase == _Phase.closed) {
-      return;
-    }
+  Future<void>? _closing;
+
+  /// Ends the session. Every caller waits for the same, complete shutdown,
+  /// so partial files are closed when the node is stopped.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     final wasPairing = _phase == _Phase.pairing;
     _phase = _Phase.closed;
     _keepAlive?.cancel();
@@ -1344,9 +1452,14 @@ class _Session {
     }
     _pending.clear();
     for (final incoming in _incoming.values.toList()) {
-      await incoming.discard();
+      // A sender that can resume continues where this stopped, so the data
+      // stays (decision D-22); other senders start over and it is replaced.
+      try {
+        await incoming.closeSink();
+      } on FileSystemException {
+        // Already closed.
+      }
       node._setProgress(incoming.offer.id, null);
-      // The sender retries from the start next time.
       await node._update(incoming.entry.copyWith(status: EntryStatus.failed, failReason: FailReason.connection));
     }
     _incoming.clear();
@@ -1358,7 +1471,7 @@ class _Session {
 
 /// A file being received.
 class _IncomingFile {
-  _IncomingFile(this.offer, this.entry, this.directory, this.part, this.sink) : hash = Sha256().newHashSink();
+  _IncomingFile(this.offer, this.entry, this.directory, this.part, this.sink);
 
   final FileOfferMessage offer;
   final ChatEntry entry;
@@ -1367,7 +1480,6 @@ class _IncomingFile {
   /// Data is written to a hidden `.part` file and renamed when complete.
   final File part;
   final RandomAccessFile sink;
-  final HashSink hash;
   int received = 0;
   DateTime lastProgress = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -1511,6 +1623,7 @@ class _OutgoingFileLane {
           sentAt: entry.timestamp.millisecondsSinceEpoch,
           name: entry.fileName ?? 'file',
           size: size,
+          resumable: true,
         ),
       );
       // The data follows only once the receiver accepts (D-21).
@@ -1522,16 +1635,27 @@ class _OutgoingFileLane {
       final go = await Future.any([start, answer]);
       hint.cancel();
       session._awaitingStart.remove(entry.id);
+      final from = go is FileAcceptMessage ? go.from : 0;
+      if (from > size) {
+        // Only a broken receiver asks for that; nothing sensible can follow.
+        await session.close();
+        throw ProtocolException('file-accept beyond the end of the file');
+      }
       if (go is FileAcceptMessage) {
         // Progress shows only once data flows, not while the receiver decides.
-        node._setProgress(entry.id, TransferProgress(0, size));
+        node._setProgress(entry.id, TransferProgress(from, size));
         if (waiting) {
           await node._update(current);
         }
       }
+      // Hashed on another isolate while the data goes out, and only once for
+      // all attempts at this file (decision D-22).
+      final digest = go is FileAcceptMessage ? node._fileHashes.of(file) : null;
       reader = await file.open();
-      final hash = Sha256().newHashSink();
-      var sent = 0;
+      // The receiver kept the first bytes of an interrupted transfer; they are
+      // not sent again.
+      await reader.setPosition(from);
+      var sent = from;
       var lastProgress = DateTime.now();
       while (go is FileAcceptMessage && sent < size) {
         if (_canceled.contains(entry.id)) {
@@ -1541,7 +1665,6 @@ class _OutgoingFileLane {
         if (chunk.isEmpty) {
           break; // The file shrank while being sent; the receiver reports it.
         }
-        hash.add(chunk);
         await session.sendChunk(transferId, chunk);
         sent += chunk.length;
         final now = DateTime.now();
@@ -1563,10 +1686,7 @@ class _OutgoingFileLane {
           _ => current.copyWith(status: EntryStatus.canceled),
         };
       } else {
-        hash.close();
-        await session.sendFileMessage(
-          FileEndMessage(id: entry.id, sha256: Uint8List.fromList((await hash.hash()).bytes)),
-        );
+        await session.sendFileMessage(FileEndMessage(id: entry.id, sha256: await digest!));
         final reply = await answer;
         current = switch (reply) {
           AckMessage() => current.copyWith(status: EntryStatus.delivered),
@@ -1575,9 +1695,10 @@ class _OutgoingFileLane {
           _ => current.copyWith(status: EntryStatus.failed),
         };
       }
-    } catch (_) {
-      // Connection lost: back to the queue, sent again from the start on the
-      // next connection. A transfer canceled meanwhile stays canceled.
+    } catch (error) {
+      // Connection lost: back to the queue, continued on the next connection
+      // (decision D-22). A transfer canceled meanwhile stays canceled.
+      node.log?.call('sending ${entry.id} stopped: $error');
       current = _canceled.remove(entry.id)
           ? current.copyWith(status: EntryStatus.canceled)
           : current.copyWith(status: EntryStatus.queued);
@@ -1586,6 +1707,9 @@ class _OutgoingFileLane {
       session._awaitingStart.remove(entry.id);
       await reader?.close();
       node._setProgress(entry.id, null);
+    }
+    if (current.status != EntryStatus.queued) {
+      node._fileHashes.forget(file);
     }
     await node._update(current);
     return current.status != EntryStatus.queued;

@@ -93,14 +93,19 @@ sealed class ControlMessage {
         sentAt: _int(json, 'ts'),
         name: _string(json, 'name'),
         size: _nonNegative(json, 'size'),
+        resumable: json['resume'] == true,
       ),
-      FileAcceptMessage.typeName => FileAcceptMessage(id: _id(json)),
+      FileAcceptMessage.typeName => FileAcceptMessage(
+        id: _id(json),
+        from: json.containsKey('from') ? _nonNegative(json, 'from') : 0,
+      ),
       FileEndMessage.typeName => FileEndMessage(id: _id(json), sha256: _bytes(json, 'sha256', 32)),
       FileCancelMessage.typeName => FileCancelMessage(id: _id(json)),
       AckMessage.typeName => AckMessage(id: _id(json)),
       FailMessage.typeName => FailMessage(id: _id(json), reason: _clip(_string(json, 'reason'), 64)),
       PingMessage.typeName => const PingMessage(),
       PongMessage.typeName => const PongMessage(),
+      NameMessage.typeName => NameMessage(_clip(_string(json, 'name'), maxDeviceNameLength)),
       _ => UnknownMessage(type),
     };
   }
@@ -201,7 +206,13 @@ class TextMessage extends ControlMessage {
 
 /// Announces a file. Chunks with the same ID follow, then [FileEndMessage].
 class FileOfferMessage extends ControlMessage {
-  const FileOfferMessage({required this.id, required this.sentAt, required this.name, required this.size});
+  const FileOfferMessage({
+    required this.id,
+    required this.sentAt,
+    required this.name,
+    required this.size,
+    this.resumable = false,
+  });
 
   static const typeName = 'file';
   final String id;
@@ -212,11 +223,15 @@ class FileOfferMessage extends ControlMessage {
   final String name;
   final int size;
 
+  /// Whether the sender can start in the middle of the file, at the offset
+  /// the receiver names in [FileAcceptMessage.from] (decision D-22).
+  final bool resumable;
+
   @override
   String get type => typeName;
 
   @override
-  Map<String, Object?> fields() => {'id': id, 'ts': sentAt, 'name': name, 'size': size};
+  Map<String, Object?> fields() => {'id': id, 'ts': sentAt, 'name': name, 'size': size, if (resumable) 'resume': true};
 }
 
 /// Ends a file: the receiver checks the size and this hash, then answers
@@ -235,21 +250,26 @@ class FileEndMessage extends ControlMessage {
   Map<String, Object?> fields() => {'id': id, 'sha256': base64Encode(sha256)};
 }
 
-/// Either side stops a transfer that is in progress.
 /// The receiver wants the offered file: the sender may send its data.
 class FileAcceptMessage extends ControlMessage {
-  const FileAcceptMessage({required this.id});
+  const FileAcceptMessage({required this.id, this.from = 0});
 
   static const typeName = 'file-accept';
   final String id;
+
+  /// How many bytes from the start the receiver already has, from an
+  /// earlier, interrupted transfer. Only non-zero when the offer was
+  /// [FileOfferMessage.resumable]; the sender continues from there.
+  final int from;
 
   @override
   String get type => typeName;
 
   @override
-  Map<String, Object?> fields() => {'id': id};
+  Map<String, Object?> fields() => {'id': id, if (from > 0) 'from': from};
 }
 
+/// Either side stops a transfer that is in progress.
 class FileCancelMessage extends ControlMessage {
   const FileCancelMessage({required this.id});
 
@@ -320,6 +340,21 @@ class PingMessage extends ControlMessage {
 
   @override
   Map<String, Object?> fields() => const {};
+}
+
+/// The sender's device name changed while connected (decision D-23). The
+/// name in the hello is only sent when a connection opens.
+class NameMessage extends ControlMessage {
+  const NameMessage(this.name);
+
+  static const typeName = 'name';
+  final String name;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> fields() => {'name': name};
 }
 
 /// Keep-alive answer.
