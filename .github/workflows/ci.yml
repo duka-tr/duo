@@ -55,6 +55,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build windows --release
+      # Portable, like the release zip (D-25).
+      - run: Copy-Item windows/portable.txt build/windows/x64/runner/Release/
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: duo-windows

@@ -55,8 +55,13 @@ Download the latest version from [Releases](https://github.com/duka-tr/duo/relea
 
 | System | File | How |
 |---|---|---|
-| **Windows** 10/11, 64-bit | `duo-<version>-windows-x64.zip` | Unzip anywhere and run `duo.exe`. When Windows Firewall asks, allow access on **private networks**. |
+| **Windows** 10/11, 64-bit | `duo-<version>-windows-x64.zip` | Unzip anywhere and run `duo.exe`; nothing is installed. When Windows Firewall asks, allow access on **private networks**. |
 | **Android** 7.0 or newer | `duo-<version>-android.apk` | Open the APK on your phone and allow installing from your browser or file manager when asked. |
+
+**Portable on Windows.** The Windows copy keeps its keys, settings, paired devices and history in the `user-data`
+folder next to `duo.exe`, so it can live on a USB stick and deleting the folder removes everything. Received files go
+to `Downloads\Duo` or the folder chosen in Settings. This comes from the `portable.txt` file in the folder; without it,
+Duo uses `%APPDATA%\duka.tr\Duo`. The only other trace is the firewall rule Windows adds when you allow access.
 
 Then open Duo on both devices, tap the other device under **Nearby**, check that both screens show the same code and
 confirm. That's all: from now on the two devices connect by themselves.
@@ -126,7 +131,7 @@ flutter run -d windows          # or: -d android, -d linux, -d macos
 Release builds:
 
 ```bash
-flutter build windows --release
+flutter build windows --release   # the portable release zip: pwsh scripts/package-windows.ps1
 flutter build apk --release
 flutter build linux --release
 flutter build macos --release
@@ -258,6 +263,9 @@ bulut yok; her bağlantı uçtan uca şifreli.
 
 - **İndir:** [Sürümler](https://github.com/duka-tr/duo/releases/latest) sayfasından Windows için `.zip`, Android için
   `.apk` dosyasını indirin.
+- **Windows'ta taşınabilir:** Kurulum yok. Zip'i istediğiniz yere açıp `duo.exe`'yi çalıştırın. Duo tüm verilerini
+  `duo.exe`'nin yanındaki `user-data` klasöründe tutar; klasörü silmek her şeyi siler. Gelen dosyalar
+  `İndirilenler\Duo` klasörüne gider.
 - **Kullan:** Duo'yu iki cihazda açın, **Yakındakiler** altındaki cihaza dokunun, iki ekranda aynı kodu görünce
   onaylayın.
 - **Gizlilik:** Hiçbir veri toplanmaz; her şey yerel ağınızda kalır.

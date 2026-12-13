@@ -92,7 +92,21 @@ class IoPlatformServices implements PlatformServices {
   }
 
   @override
-  Future<Directory> dataDirectory() => getApplicationSupportDirectory();
+  Future<Directory> dataDirectory() async {
+    if (Platform.isWindows) {
+      final portable = portableDataDirectory(Platform.resolvedExecutable);
+      if (portable != null) {
+        final appData = Platform.environment['APPDATA'];
+        if (appData != null) {
+          // The folder an earlier, non-portable copy used (Runner.rc names
+          // the company and product). Not created when missing.
+          await moveDataInto(portable, from: Directory('$appData\\duka.tr\\Duo'));
+        }
+        return portable;
+      }
+    }
+    return getApplicationSupportDirectory();
+  }
 
   @override
   Future<Directory> defaultDownloadDirectory() async {
@@ -224,3 +238,67 @@ String formForScreen(Size logicalSize) => logicalSize.shortestSide >= 600 ? Devi
 /// Only web pages and e-mail addresses are handed to the system; anything
 /// else (a file path, a custom scheme) could start a program.
 bool isOpenableLink(Uri uri) => uri.scheme == 'https' || (uri.scheme == 'mailto' && uri.path.contains('@'));
+
+/// The marker that makes a copy of Duo portable (decision D-25). The zip on
+/// GitHub carries it; an installed copy does not.
+const portableMarker = 'portable.txt';
+
+/// Where a portable copy keeps its keys, settings and history: in a
+/// `user-data` folder next to [executable] (Flutter's own files are in
+/// `data`), when [portableMarker] lies there too.
+/// Returns null for a normal, installed copy.
+Directory? portableDataDirectory(String executable) {
+  final folder = File(executable).parent.path;
+  if (!File('$folder${Platform.pathSeparator}$portableMarker').existsSync()) {
+    return null;
+  }
+  return Directory('$folder${Platform.pathSeparator}user-data');
+}
+
+/// Moves the data an earlier copy kept in [from] into a portable copy's
+/// [target], so updating to a portable copy keeps the device's identity,
+/// pairings and history and leaves nothing behind (D-25). Does nothing when
+/// [target] exists already or [from] holds no identity. If copying fails,
+/// [from] stays as it was.
+Future<void> moveDataInto(Directory target, {required Directory from}) async {
+  if (await target.exists() || !await File('${from.path}${Platform.pathSeparator}identity.json').exists()) {
+    return;
+  }
+  final staging = Directory('${target.path}.moving');
+  try {
+    if (await staging.exists()) {
+      await staging.delete(recursive: true);
+    }
+    await _copyTree(from, staging);
+    await staging.rename(target.path);
+  } on FileSystemException {
+    try {
+      await staging.delete(recursive: true);
+    } on FileSystemException {
+      // Nothing to clean up.
+    }
+    return;
+  }
+  try {
+    await from.delete(recursive: true);
+    final company = from.parent;
+    if (await company.list().isEmpty) {
+      await company.delete();
+    }
+  } on FileSystemException {
+    // The copy is complete; an old folder that cannot be removed is harmless.
+  }
+}
+
+Future<void> _copyTree(Directory from, Directory to) async {
+  await to.create(recursive: true);
+  await for (final entity in from.list(followLinks: false)) {
+    final name = entity.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty);
+    final destination = '${to.path}${Platform.pathSeparator}$name';
+    if (entity is Directory) {
+      await _copyTree(entity, Directory(destination));
+    } else if (entity is File) {
+      await entity.copy(destination);
+    }
+  }
+}

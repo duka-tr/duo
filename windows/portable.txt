@@ -1,0 +1,21 @@
+Duo - portable copy
+
+While this file is next to duo.exe, Duo keeps its keys, settings, paired
+devices and history in the "user-data" folder here, and nowhere else on this
+computer. Deleting this folder removes all of it. Received files still go to
+Downloads\Duo, or to the folder chosen in Settings.
+
+Without this file Duo uses %APPDATA%\duka.tr\Duo, like an installed app.
+
+---
+
+Duo - taşınabilir kopya
+
+Bu dosya duo.exe'nin yanında olduğu sürece Duo anahtarlarını, ayarlarını,
+eşleşilen cihazları ve geçmişi buradaki "user-data" klasöründe tutar;
+bilgisayarın başka bir yerine yazmaz. Bu klasörü silmek hepsini siler. Gelen
+dosyalar yine İndirilenler\Duo klasörüne ya da Ayarlar'da seçilen klasöre
+gider.
+
+Bu dosya olmadan Duo, kurulu bir uygulama gibi %APPDATA%\duka.tr\Duo
+klasörünü kullanır.

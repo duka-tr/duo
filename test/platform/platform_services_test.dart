@@ -8,6 +8,56 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/test_nodes.dart';
 
 void main() {
+  test('D-25: a copy with the portable marker keeps its data next to the program', () async {
+    final folder = await Directory.systemTemp.createTemp('duo_portable_');
+    addTearDown(() => deleteTempDirectory(folder));
+    final exe = '${folder.path}${Platform.pathSeparator}duo.exe';
+    expect(portableDataDirectory(exe), isNull, reason: 'installed copies use the system folder');
+
+    File('${folder.path}${Platform.pathSeparator}$portableMarker').writeAsStringSync('');
+    expect(portableDataDirectory(exe)!.path, '${folder.path}${Platform.pathSeparator}user-data');
+  });
+
+  test('D-25: a portable copy takes over the data an earlier copy kept in AppData, once', () async {
+    final root = await Directory.systemTemp.createTemp('duo_move_');
+    addTearDown(() => deleteTempDirectory(root));
+    final company = Directory('${root.path}/duka.tr');
+    final old = Directory('${company.path}/Duo');
+    File('${old.path}/history/peer.jsonl')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"id":"1"}\n');
+    File('${old.path}/identity.json').writeAsStringSync('{"key":"k"}');
+    final target = Directory('${root.path}/Duo/user-data');
+
+    await moveDataInto(target, from: old);
+    expect(File('${target.path}/identity.json').readAsStringSync(), '{"key":"k"}');
+    expect(File('${target.path}/history/peer.jsonl').readAsStringSync(), '{"id":"1"}\n');
+    expect(company.existsSync(), isFalse, reason: 'nothing left behind');
+
+    // Later starts leave the portable data alone, even if AppData fills again.
+    File('${old.path}/identity.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"key":"other"}');
+    await moveDataInto(target, from: old);
+    expect(File('${target.path}/identity.json').readAsStringSync(), '{"key":"k"}');
+    expect(File('${old.path}/identity.json').existsSync(), isTrue);
+  });
+
+  test('D-25: without earlier data nothing is moved or created', () async {
+    final root = await Directory.systemTemp.createTemp('duo_move_');
+    addTearDown(() => deleteTempDirectory(root));
+    final target = Directory('${root.path}/user-data');
+    await moveDataInto(target, from: Directory('${root.path}/missing/Duo'));
+    expect(target.existsSync(), isFalse);
+    expect(Directory('${root.path}/missing').existsSync(), isFalse);
+  });
+
+  test('D-25: the portable marker ships with Windows builds from CI and the packaging script', () {
+    expect(File('windows/$portableMarker').existsSync(), isTrue);
+    expect(File('.github/workflows/ci.yml').readAsStringSync(), contains('windows/$portableMarker'));
+    expect(File('scripts/package-windows.ps1').readAsStringSync(), contains('windows/$portableMarker'));
+  });
+
   test('D-18: files are never opened through a shell that interprets their names', () {
     final source = File('lib/src/platform/platform_services.dart').readAsStringSync();
     final code = source.split('\n').where((line) => !line.trimLeft().startsWith('//')).join('\n');

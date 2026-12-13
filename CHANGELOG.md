@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The Windows zip is portable: it keeps its data in a `user-data` folder next to `duo.exe` and leaves nothing in
+  AppData. Data from 1.0.0 is moved there on first start, so pairings and history stay.
+
 ### Changed
 
 - Duo is described as file and message sharing between your devices; in the app a conversation is now called the

@@ -302,3 +302,18 @@ to the pairing in progress; the first pairing failed, most likely because of the
 only after the handshake was complete, when the phone already had a connection.
 
 **Guarded by.** `test/core/transport/secure_connection_test.dart`
+
+## D-25 The Windows zip is portable
+
+**Decision.** When a file named `portable.txt` lies next to `duo.exe`, Duo keeps its keys, settings, paired devices and
+history in `user-data` next to it, not in `%APPDATA%\duka.tr\Duo`. The release zip (`scripts/package-windows.ps1`)
+and the CI build carry the file; it explains itself in English and Turkish. Received files still go to `Downloads\Duo`
+or the chosen folder, where people look for them. Without the file, as in an installed package later (MSIX for the
+Microsoft Store), Duo uses the system folder. On its first start a portable copy moves the data an earlier copy kept
+in AppData into `user-data` and removes the old folder, so an update keeps the device's identity, pairings and history.
+
+**Why.** The zip installs nothing, so people expect it to leave nothing behind; before, its data stayed in AppData
+after the folder was deleted. A marker file, rather than "always next to the program", keeps the same build usable in
+an installer, where the program folder cannot be written to. Flutter's own files are in `data`, hence `user-data`.
+
+**Guarded by.** `test/platform/platform_services_test.dart`
